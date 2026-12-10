@@ -1,7 +1,8 @@
-
 import javax.swing.*;
+import javax.swing.table.DefaultTableModel;
 import java.awt.*;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 
 public class SudokuGUI extends JFrame {
@@ -11,656 +12,577 @@ public class SudokuGUI extends JFrame {
     private final Color burgundy = new Color(121, 62, 80);
     private final Color pink = new Color(229, 200, 206);
     private final Color beige = new Color(234, 219, 214);
-    private final Color green = new Color(56, 115, 72);
+    private final Color green = new Color(30, 120, 65);
 
-    // GUI components
+    // Board and controls
     private final JTextField[][] cells = new JTextField[9][9];
-
     private final JComboBox<String> puzzleBox = new JComboBox<>();
+    private final JRadioButton seqRadio = new JRadioButton("Sequential", true);
+    private final JRadioButton parRadio = new JRadioButton("Parallel");
 
-    private final JRadioButton seqRadio =
-            new JRadioButton("Sequential", true);
+    // Result labels
+    private final JLabel seqLabel = new JLabel("-- ms");
+    private final JLabel parLabel = new JLabel("-- ms");
+    private final JLabel speedLabel = new JLabel("-- x");
+    private final JLabel seqValid = new JLabel("Valid: --");
+    private final JLabel parValid = new JLabel("Valid: --");
+    private final JLabel status = new JLabel("Select a puzzle");
+    private final JLabel title = new JLabel("Puzzle Board");
 
-    private final JRadioButton parRadio =
-            new JRadioButton("Parallel");
+    // Buttons
+    private final JButton open = button("Open puzzle", pink);
+    private final JButton run = button("Run solver", burgundy);
+    private final JButton reset = button("Reset board", beige);
+    private final JButton edit = button("Edit puzzle", pink);
+    private final JButton batch = button("Batch statistics", beige);
 
-    private final JLabel seqTimeLabel = new JLabel("-- ms");
-    private final JLabel parTimeLabel = new JLabel("-- ms");
-    private final JLabel speedupLabel = new JLabel("-- x");
+    // Original solvers
+    private final SudokuSolver sequential = new SequentialSudokuSolver();
+    private final SudokuSolver parallel = new ParallelSudokuSolver();
 
-    private final JLabel seqValidLabel = new JLabel("Valid: --");
-    private final JLabel parValidLabel = new JLabel("Valid: --");
+    private List<Path> files = new ArrayList<>();
+    private SudokuBoard original;
+    private Result seqResult, parResult;
+    private boolean editing, busy;
 
-    private final JLabel sameSolutionLabel =
-            new JLabel("Same Solution: --");
+    private static final int RUNS = 10;
+    private static final int WARMUPS = 3;
 
-    private final JLabel fasterSolverLabel =
-            new JLabel("Faster Solver: --");
-
-    private final JLabel statusLabel =
-            new JLabel("Select a puzzle.");
-
-    private final JLabel puzzleTitle =
-            new JLabel("Puzzle Board");
-
-    private List<Path> puzzleFiles;
-
-    private SudokuBoard originalBoard;
-    private SudokuBoard seqSolution;
-    private SudokuBoard parSolution;
-
-    private double seqTime = -1;
-    private double parTime = -1;
-
-    private final SudokuSolver sequential =
-            new SequentialSudokuSolver();
-
-    private final SudokuSolver parallel =
-            new ParallelSudokuSolver();
-
-    // Constructor
+    // 1. GUI Constructor
     public SudokuGUI() {
-
         setTitle("Sudoku | Performance Lab");
-        setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        setDefaultCloseOperation(EXIT_ON_CLOSE);
         setResizable(false);
 
-        JPanel mainPanel = new JPanel(new BorderLayout(20, 15));
+        JPanel main = new JPanel(new BorderLayout(20, 15));
+        main.setBackground(cream);
+        main.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
 
-        mainPanel.setBackground(cream);
+        main.add(controls(), BorderLayout.WEST);
+        main.add(boardPanel(), BorderLayout.CENTER);
+        main.add(results(), BorderLayout.SOUTH);
+        setContentPane(main);
 
-        mainPanel.setBorder(
-                BorderFactory.createEmptyBorder(20, 20, 20, 20));
-
-        mainPanel.add(createControlPanel(), BorderLayout.WEST);
-        mainPanel.add(createBoardPanel(), BorderLayout.CENTER);
-        mainPanel.add(createResultsPanel(), BorderLayout.SOUTH);
-
-        setContentPane(mainPanel);
+        open.addActionListener(e -> load());
+        run.addActionListener(e -> solve());
+        reset.addActionListener(e -> resetBoard());
+        edit.addActionListener(e -> toggleEdit());
+        batch.addActionListener(e -> batch());
 
         loadPuzzleList();
-
+        setBusy(false);
         pack();
         setLocationRelativeTo(null);
         setVisible(true);
     }
 
-    // Left control panel
-    private JPanel createControlPanel() {
+    // 2. Create styled buttons
+    private JButton button(String text, Color color) {
+        JButton b = new JButton(text);
+        b.setBackground(color);
+        b.setForeground(color.equals(burgundy) ? Color.WHITE : burgundy);
+        b.setFont(new Font("Arial", Font.BOLD, 13));
+        b.setFocusPainted(false);
+        b.setOpaque(true);
+        b.setBorderPainted(false);
+        b.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+        b.setMaximumSize(new Dimension(230, 38));
+        b.setPreferredSize(new Dimension(230, 38));
+        return b;
+    }
 
-        JPanel panel = new JPanel();
+    // 3. Control panel
+    private JPanel controls() {
+        JPanel p = new JPanel();
+        p.setBackground(cream);
+        p.setLayout(new BoxLayout(p, BoxLayout.Y_AXIS));
+        p.setPreferredSize(new Dimension(230, 440));
 
-        panel.setBackground(cream);
-        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
-        panel.setPreferredSize(new Dimension(230, 440));
+        JLabel heading = new JLabel("Sudoku Solver");
+        heading.setFont(new Font("Arial", Font.BOLD, 28));
+        heading.setForeground(burgundy);
 
-        JLabel title = new JLabel("Sudoku Solver");
-
-        // Main title font
-        title.setFont(new Font("Segoe UI", Font.BOLD, 28));
-        title.setForeground(burgundy);
-
-        JLabel puzzleLabel = new JLabel("Choose your puzzle");
-
-        JButton loadButton = createButton("Open puzzle", pink);
-        JButton runButton = createButton("Run solver", burgundy);
-        JButton resetButton = createButton("Reset board", beige);
+        p.add(heading);
+        p.add(Box.createVerticalStrut(20));
+        p.add(new JLabel("Choose your puzzle"));
 
         puzzleBox.setMaximumSize(new Dimension(230, 32));
+        p.add(puzzleBox);
+        p.add(Box.createVerticalStrut(8));
+        p.add(open);
+        p.add(Box.createVerticalStrut(25));
 
-        // Select only one solving method
+        JLabel method = new JLabel("Solving method");
+        method.setFont(new Font("Arial", Font.BOLD, 14));
+        method.setForeground(burgundy);
+
+        p.add(method);
+        p.add(Box.createVerticalStrut(10));
+
         ButtonGroup group = new ButtonGroup();
-
         group.add(seqRadio);
         group.add(parRadio);
 
-        seqRadio.setBackground(cream);
-        parRadio.setBackground(cream);
-
-        seqRadio.setForeground(burgundy);
-        parRadio.setForeground(burgundy);
-
-        panel.add(title);
-        panel.add(Box.createVerticalStrut(30));
-
-        panel.add(puzzleLabel);
-        panel.add(Box.createVerticalStrut(8));
-
-        panel.add(puzzleBox);
-        panel.add(Box.createVerticalStrut(10));
-
-        panel.add(loadButton);
-        panel.add(Box.createVerticalStrut(25));
-
-        JLabel methodLabel = new JLabel("Solving method");
-
-        methodLabel.setFont(new Font("Arial", Font.BOLD, 14));
-        methodLabel.setForeground(burgundy);
-
-        panel.add(methodLabel);
-        panel.add(Box.createVerticalStrut(10));
-
-        panel.add(seqRadio);
-        panel.add(parRadio);
-
-        panel.add(Box.createVerticalStrut(20));
-        panel.add(runButton);
-
-        panel.add(Box.createVerticalStrut(10));
-        panel.add(resetButton);
-
-        // Button actions
-        loadButton.addActionListener(e -> loadPuzzle());
-
-        runButton.addActionListener(e -> {
-
-            if (seqRadio.isSelected()) {
-                solvePuzzle(sequential);
-            } else {
-                solvePuzzle(parallel);
-            }
-        });
-
-        resetButton.addActionListener(e -> resetPuzzle());
-
-        // Align all components to the left
-        for (Component component : panel.getComponents()) {
-
-            if (component instanceof JComponent) {
-
-                ((JComponent) component).setAlignmentX(
-                        Component.LEFT_ALIGNMENT);
-            }
+        for (JRadioButton b : new JRadioButton[]{seqRadio, parRadio}) {
+            b.setBackground(cream);
+            b.setForeground(burgundy);
+            p.add(b);
         }
 
-        return panel;
+        p.add(Box.createVerticalStrut(20));
+
+        for (JButton b : new JButton[]{run, reset, edit, batch}) {
+            p.add(b);
+            p.add(Box.createVerticalStrut(8));
+        }
+
+        for (Component c : p.getComponents()) {
+            if (c instanceof JComponent)
+                ((JComponent) c).setAlignmentX(Component.LEFT_ALIGNMENT);
+        }
+
+        return p;
     }
 
-    // Create a colored button
-    private JButton createButton(String text, Color color) {
+    // 4. Create Sudoku board
+    private JPanel boardPanel() {
+        JPanel p = new JPanel(new BorderLayout(0, 8));
+        p.setBackground(cream);
 
-        JButton button = new JButton(text);
-
-        button.setBackground(color);
-
-        button.setForeground(
-                color.equals(burgundy) ? Color.WHITE : burgundy);
-
-        button.setFont(new Font("Arial", Font.BOLD, 13));
-
-        button.setFocusPainted(false);
-        button.setOpaque(true);
-        button.setBorderPainted(false);
-
-        button.setMaximumSize(new Dimension(230, 38));
-        button.setPreferredSize(new Dimension(230, 38));
-
-        button.setCursor(
-                new Cursor(Cursor.HAND_CURSOR));
-
-        return button;
-    }
-
-    // Right board panel
-    private JPanel createBoardPanel() {
-
-        JPanel panel = new JPanel(new BorderLayout(0, 10));
-
-        panel.setBackground(cream);
-
-        puzzleTitle.setFont(new Font("Arial", Font.BOLD, 16));
-        puzzleTitle.setForeground(burgundy);
-
-        panel.add(puzzleTitle, BorderLayout.NORTH);
+        title.setFont(new Font("Arial", Font.BOLD, 16));
+        title.setForeground(burgundy);
+        p.add(title, BorderLayout.NORTH);
 
         JPanel grid = new JPanel(new GridLayout(3, 3));
-
         grid.setPreferredSize(new Dimension(405, 405));
 
-        for (int boxRow = 0; boxRow < 3; boxRow++) {
-
-            for (int boxCol = 0; boxCol < 3; boxCol++) {
-
-                JPanel box = new JPanel(new GridLayout(3, 3));
-
-                box.setBorder(
-                        BorderFactory.createLineBorder(burgundy, 1));
+        for (int br = 0; br < 3; br++) {
+            for (int bc = 0; bc < 3; bc++) {
+                JPanel block = new JPanel(new GridLayout(3, 3));
+                block.setBorder(BorderFactory.createLineBorder(burgundy));
 
                 for (int r = 0; r < 3; r++) {
-
                     for (int c = 0; c < 3; c++) {
+                        JTextField f = new JTextField();
+                        f.setHorizontalAlignment(JTextField.CENTER);
+                        f.setEditable(false);
+                        f.setFocusable(false);
+                        f.setBorder(BorderFactory.createLineBorder(beige));
 
-                        int row = boxRow * 3 + r;
-                        int col = boxCol * 3 + c;
-
-                        JTextField cell = new JTextField();
-
-                        cell.setHorizontalAlignment(JTextField.CENTER);
-
-                        cell.setFont(
-                                new Font("Arial", Font.PLAIN, 22));
-
-                        cell.setEditable(false);
-                        cell.setFocusable(false);
-                        cell.setBackground(Color.WHITE);
-
-                        cell.setBorder(
-                                BorderFactory.createLineBorder(beige));
-
-                        cells[row][col] = cell;
-
-                        box.add(cell);
+                        cells[br * 3 + r][bc * 3 + c] = f;
+                        block.add(f);
                     }
                 }
-
-                grid.add(box);
+                grid.add(block);
             }
         }
 
-        panel.add(grid, BorderLayout.CENTER);
-
-        JLabel legend = new JLabel(
-                "Pink: Given numbers     Cream: Other cells");
-
+        JLabel legend = new JLabel("Pink: Given numbers     Cream: Other cells");
         legend.setFont(new Font("Arial", Font.PLAIN, 12));
         legend.setForeground(burgundy);
 
-        panel.add(legend, BorderLayout.SOUTH);
-
-        return panel;
+        p.add(grid, BorderLayout.CENTER);
+        p.add(legend, BorderLayout.SOUTH);
+        return p;
     }
 
-    // Bottom results panel
-    private JPanel createResultsPanel() {
+    // 5. Performance results panel
+    private JPanel results() {
+        JPanel p = new JPanel(new BorderLayout(0, 8));
+        p.setBackground(cream);
 
-        JPanel panel = new JPanel(new BorderLayout(0, 10));
+        JPanel cards = new JPanel(new GridLayout(1, 3, 10, 0));
+        cards.setBackground(cream);
 
-        panel.setBackground(cream);
+        cards.add(resultBox("Sequential", seqLabel, seqValid));
+        cards.add(resultBox("Parallel", parLabel, parValid));
+        cards.add(resultBox("Speedup", speedLabel, new JLabel("Performance ratio")));
 
-        JPanel results = new JPanel(new GridLayout(1, 3, 10, 0));
+        status.setForeground(burgundy);
+        status.setFont(new Font("Arial", Font.PLAIN, 13));
 
-        results.setBackground(cream);
-
-        results.add(createResultBox(
-                "Sequential", seqTimeLabel, seqValidLabel));
-
-        results.add(createResultBox(
-                "Parallel", parTimeLabel, parValidLabel));
-
-        results.add(createResultBox(
-                "Speedup", speedupLabel,
-                new JLabel("Performance ratio")));
-
-        // Same solution and faster solver
-        JPanel comparisonPanel =
-                new JPanel(new GridLayout(2, 1, 0, 8));
-
-        comparisonPanel.setBackground(beige);
-
-        comparisonPanel.setBorder(
-                BorderFactory.createEmptyBorder(10, 15, 10, 15));
-
-        sameSolutionLabel.setForeground(burgundy);
-        fasterSolverLabel.setForeground(burgundy);
-
-        sameSolutionLabel.setFont(
-                new Font("Arial", Font.BOLD, 14));
-
-        fasterSolverLabel.setFont(
-                new Font("Arial", Font.BOLD, 14));
-
-        comparisonPanel.add(sameSolutionLabel);
-        comparisonPanel.add(fasterSolverLabel);
-
-        statusLabel.setForeground(burgundy);
-
-        statusLabel.setFont(
-                new Font("Arial", Font.PLAIN, 13));
-
-        JPanel bottomPanel = new JPanel(new BorderLayout(0, 10));
-
-        bottomPanel.setBackground(cream);
-
-        bottomPanel.add(comparisonPanel, BorderLayout.CENTER);
-        bottomPanel.add(statusLabel, BorderLayout.SOUTH);
-
-        panel.add(results, BorderLayout.NORTH);
-        panel.add(bottomPanel, BorderLayout.CENTER);
-
-        return panel;
+        p.add(cards, BorderLayout.CENTER);
+        p.add(status, BorderLayout.SOUTH);
+        return p;
     }
 
-    // Create one result box
-    private JPanel createResultBox(
-            String title, JLabel value, JLabel extraInfo) {
+    private JPanel resultBox(String name, JLabel value, JLabel detail) {
+        JPanel p = new JPanel(new GridLayout(3, 1, 0, 5));
+        p.setBackground(beige);
+        p.setBorder(BorderFactory.createEmptyBorder(15, 15, 15, 15));
 
-        JPanel panel = new JPanel(new GridLayout(3, 1, 0, 5));
+        JLabel label = new JLabel(name);
+        label.setForeground(burgundy);
 
-        panel.setBackground(beige);
-
-        panel.setBorder(
-                BorderFactory.createEmptyBorder(12, 15, 12, 15));
-
-        JLabel name = new JLabel(title);
-
-        name.setFont(new Font("Arial", Font.PLAIN, 13));
-        name.setForeground(burgundy);
-
-        value.setFont(new Font("Arial", Font.BOLD, 20));
         value.setForeground(burgundy);
+        value.setFont(new Font("Arial", Font.BOLD, 20));
+        detail.setForeground(burgundy);
+        detail.setFont(new Font("Arial", Font.PLAIN, 13));
 
-        extraInfo.setFont(new Font("Arial", Font.PLAIN, 13));
-        extraInfo.setForeground(burgundy);
-
-        panel.add(name);
-        panel.add(value);
-        panel.add(extraInfo);
-
-        return panel;
+        p.add(label);
+        p.add(value);
+        p.add(detail);
+        return p;
     }
 
-    // Read puzzle file names
+    // 6. Load puzzles
     private void loadPuzzleList() {
-
         try {
+            files = SudokuIO.listPuzzleFiles("puzzles");
 
-            puzzleFiles = SudokuIO.listPuzzleFiles("puzzles");
-
-            for (Path file : puzzleFiles) {
-
+            for (Path file : files)
                 puzzleBox.addItem(file.getFileName().toString());
-            }
 
-            if (!puzzleFiles.isEmpty()) {
+            if (!files.isEmpty()) load();
+            else status.setText("No puzzles found.");
 
-                loadPuzzle();
-
-            } else {
-
-                statusLabel.setText("No puzzles found.");
-            }
-
-        } catch (Exception e) {
-
-            JOptionPane.showMessageDialog(this, e.getMessage());
+        } catch (Exception ex) {
+            error(ex);
         }
     }
 
-    // Load selected puzzle
-    private void loadPuzzle() {
-
-        int index = puzzleBox.getSelectedIndex();
-
-        if (puzzleFiles == null || index < 0) {
-            return;
-        }
+    private void load() {
+        int i = puzzleBox.getSelectedIndex();
+        if (i < 0) return;
 
         try {
-
-            Path file = puzzleFiles.get(index);
-
-            originalBoard = SudokuIO.loadFromFile(file);
-
-            puzzleTitle.setText(file.getFileName().toString());
-
-            displayBoard(originalBoard);
-
-            clearResults();
-
-            statusLabel.setText("Puzzle loaded. Ready to solve.");
-
-        } catch (Exception e) {
-
-            JOptionPane.showMessageDialog(this, e.getMessage());
+            original = SudokuIO.loadFromFile(files.get(i));
+            title.setText(files.get(i).getFileName().toString());
+            resetBoard();
+            status.setText("Puzzle loaded. Ready to solve.");
+        } catch (Exception ex) {
+            error(ex);
         }
     }
 
-    // Display puzzle or solution
-    private void displayBoard(SudokuBoard board) {
-
+    // 7. Display board
+    private void display(SudokuBoard board) {
         for (int r = 0; r < 9; r++) {
-
             for (int c = 0; c < 9; c++) {
+                JTextField f = cells[r][c];
+                int v = board.get(r, c);
+                boolean given = original.get(r, c) != 0;
 
-                int value = board.get(r, c);
+                f.setText(v == 0 ? "" : String.valueOf(v));
+                f.setForeground(given ? burgundy : Color.DARK_GRAY);
+                f.setFont(new Font("Arial", given ? Font.BOLD : Font.PLAIN, 22));
 
-                JTextField cell = cells[r][c];
+                if (given)
+                    f.setBackground(pink);
+                else
+                    f.setBackground((r / 3 + c / 3) % 2 == 0
+                            ? new Color(255, 252, 247) : cream);
+            }
+        }
+    }
 
-                if (value == SudokuBoard.EMPTY) {
+    // 8. Reset board
+    private void resetBoard() {
+        if (original == null) return;
 
-                    cell.setText("");
+        editing = false;
+        edit.setText("Edit puzzle");
+        display(original);
+        clear();
+        setBusy(false);
+        status.setText("Board reset.");
+    }
 
-                } else {
+    // 9. Edit and save puzzle
+    private void toggleEdit() {
+        if (!editing) {
+            if (original == null) original = new SudokuBoard();
 
-                    cell.setText(String.valueOf(value));
-                }
+            editing = true;
+            display(original);
+            edit.setText("Save puzzle");
+            clear();
+            status.setText("Enter 1-9; blank or 0 means empty.");
 
-                // Original numbers
-                if (originalBoard.get(r, c) != SudokuBoard.EMPTY) {
+        } else {
+            SudokuBoard candidate = new SudokuBoard();
 
-                    cell.setBackground(pink);
-                    cell.setForeground(burgundy);
+            for (int r = 0; r < 9; r++) {
+                for (int c = 0; c < 9; c++) {
+                    String s = cells[r][c].getText().trim();
 
-                    cell.setFont(
-                            new Font("Arial", Font.BOLD, 22));
+                    if (s.isEmpty() || s.equals("0")) continue;
 
-                } else {
-
-                    // Empty cells and solved numbers
-                    if ((r / 3 + c / 3) % 2 == 0) {
-
-                        cell.setBackground(
-                                new Color(255, 252, 247));
-
-                    } else {
-
-                        cell.setBackground(cream);
+                    if (!s.matches("[1-9]")) {
+                        status.setText("Use one digit 1-9 per cell.");
+                        return;
                     }
 
-                    cell.setForeground(new Color(65, 65, 65));
-
-                    cell.setFont(
-                            new Font("Arial", Font.PLAIN, 22));
+                    candidate.set(r, c, Integer.parseInt(s));
                 }
+            }
+
+            if (!candidate.hasNoConflicts()) {
+                status.setText("Invalid puzzle: repeated digits.");
+                return;
+            }
+
+            original = candidate;
+            editing = false;
+            edit.setText("Edit puzzle");
+            title.setText("Custom puzzle");
+            display(original);
+            clear();
+            status.setText("Custom puzzle saved.");
+        }
+
+        setBusy(false);
+    }
+
+    // 10. Control GUI state
+    private void setBusy(boolean b) {
+        busy = b;
+
+        open.setEnabled(!b && !editing);
+        run.setEnabled(!b && !editing && original != null);
+        batch.setEnabled(!b && !editing);
+        reset.setEnabled(!b);
+        edit.setEnabled(!b);
+        puzzleBox.setEnabled(!b && !editing);
+        seqRadio.setEnabled(!b);
+        parRadio.setEnabled(!b);
+
+        for (JTextField[] row : cells) {
+            for (JTextField f : row) {
+                f.setEditable(editing && !b);
+                f.setFocusable(editing && !b);
             }
         }
     }
 
-    // Validate solution and preserve original clues
-    private boolean validateSolution(
-            SudokuBoard original, SudokuBoard solved) {
+    private void clear() {
+        seqResult = parResult = null;
+        seqLabel.setText("-- ms");
+        parLabel.setText("-- ms");
+        speedLabel.setText("-- x");
+        seqValid.setText("Valid: --");
+        parValid.setText("Valid: --");
+        seqValid.setForeground(burgundy);
+        parValid.setForeground(burgundy);
+    }
 
-        if (solved == null || !solved.isSolved()) {
-            return false;
-        }
+    // 11. Validate solution
+    private boolean valid(SudokuBoard input, SudokuBoard output) {
+        if (output == null || !output.isSolved()) return false;
 
-        for (int r = 0; r < 9; r++) {
-
-            for (int c = 0; c < 9; c++) {
-
-                int value = original.get(r, c);
-
-                if (value != SudokuBoard.EMPTY
-                        && value != solved.get(r, c)) {
-
+        for (int r = 0; r < 9; r++)
+            for (int c = 0; c < 9; c++)
+                if (input.get(r, c) != 0 &&
+                        input.get(r, c) != output.get(r, c))
                     return false;
-                }
-            }
-        }
 
         return true;
     }
 
-    // Solve and measure execution time
-    private void solvePuzzle(SudokuSolver solver) {
+    // Store solver results
+    private static class Result {
+        SudokuBoard board;
+        double ms;
+        boolean valid;
+    }
 
-        if (originalBoard == null) {
-
-            statusLabel.setText("Please load a puzzle first.");
-            return;
-        }
-
-        SudokuBoard board = originalBoard.clone();
+    // 12. Measure actual solving time
+    private Result timed(SudokuSolver solver, SudokuBoard input) {
+        Result result = new Result();
+        result.board = input.clone();
 
         long start = System.nanoTime();
-
-        boolean solved = solver.solve(board);
-
+        boolean solved = solver.solve(result.board);
         long end = System.nanoTime();
 
-        double time = (end - start) / 1_000_000.0;
-
-        boolean valid = solved
-                && validateSolution(originalBoard, board);
-
-        // Store sequential results
-        if (solver == sequential) {
-
-            seqTime = valid ? time : -1;
-            seqSolution = valid ? board.clone() : null;
-
-            seqTimeLabel.setText(
-                    String.format("%.4f ms", time));
-
-            seqValidLabel.setText("Valid: " + valid);
-
-            seqValidLabel.setForeground(
-                    valid ? green : Color.RED);
-
-        } else {
-
-            // Store parallel results
-            parTime = valid ? time : -1;
-            parSolution = valid ? board.clone() : null;
-
-            parTimeLabel.setText(
-                    String.format("%.4f ms", time));
-
-            parValidLabel.setText("Valid: " + valid);
-
-            parValidLabel.setForeground(
-                    valid ? green : Color.RED);
-        }
-
-        if (valid) {
-
-            displayBoard(board);
-
-            statusLabel.setText(
-                    "Solved successfully using " + solver.getName());
-
-        } else {
-
-            displayBoard(originalBoard);
-
-            statusLabel.setText(
-                    solver.getName()
-                    + " failed to produce a valid solution.");
-        }
-
-        updateComparison();
+        result.ms = (end - start) / 1_000_000.0;
+        result.valid = solved && valid(input, result.board);
+        return result;
     }
 
-    // Compare both solvers
-    private void updateComparison() {
+    private String faster(double seq, double par) {
+        if (seq < par) return "Sequential";
+        if (seq > par) return "Parallel";
+        return "Equal";
+    }
 
-        // Wait until both solvers produce valid solutions
-        if (seqSolution == null || parSolution == null) {
+    private String speedup(double seq, double par) {
+        return par > 0 ? String.format("%.4fx", seq / par) : "N/A";
+    }
 
-            sameSolutionLabel.setText("Same Solution: --");
-            fasterSolverLabel.setText("Faster Solver: --");
-            speedupLabel.setText("-- x");
+    // 13. Run selected solver in background
+    private void solve() {
+        if (original == null || busy || editing) return;
 
+        boolean seq = seqRadio.isSelected();
+        SudokuBoard input = original.clone();
+
+        setBusy(true);
+        display(input);
+        status.setText("Solving...");
+
+        new SwingWorker<Result, Void>() {
+            @Override
+            protected Result doInBackground() {
+                return timed(seq ? sequential : parallel, input);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    finish(get(), seq);
+                } catch (Exception ex) {
+                    status.setText("Solver failed.");
+                    error(ex);
+                } finally {
+                    setBusy(false);
+                }
+            }
+        }.execute();
+    }
+
+    // 14. Display solution and performance results
+    private void finish(Result result, boolean seq) {
+        if (seq) seqResult = result;
+        else parResult = result;
+
+        JLabel time = seq ? seqLabel : parLabel;
+        JLabel check = seq ? seqValid : parValid;
+
+        time.setText(String.format("%.4f ms", result.ms));
+        check.setText("Valid: " + result.valid);
+        check.setForeground(result.valid ? green : Color.RED);
+
+        boolean both = seqResult != null && parResult != null
+                && seqResult.valid && parResult.valid;
+
+        speedLabel.setText(both
+                ? speedup(seqResult.ms, parResult.ms) : "-- x");
+
+        display(result.valid ? result.board : original);
+
+        if (!result.valid)
+            status.setText("No valid solution found.");
+        else if (both)
+            status.setText("Both solvers completed successfully.");
+        else
+            status.setText("Solved successfully using " +
+                    (seq ? "Sequential" : "Parallel"));
+    }
+
+    // 15. Batch statistics for one puzzle
+    private Object[] testPuzzle(Path file) throws Exception {
+        SudokuBoard input = SudokuIO.loadFromFile(file);
+
+        // Warm-up runs
+        for (int i = 0; i < WARMUPS; i++) {
+            sequential.solve(input.clone());
+            parallel.solve(input.clone());
+        }
+
+        double s = 0, p = 0;
+        boolean sv = true, pv = true, same = true;
+
+        // Measured runs
+        for (int i = 0; i < RUNS; i++) {
+            Result a, b;
+
+            // Alternate execution order
+            if (i % 2 == 0) {
+                a = timed(sequential, input);
+                b = timed(parallel, input);
+            } else {
+                b = timed(parallel, input);
+                a = timed(sequential, input);
+            }
+
+            s += a.ms;
+            p += b.ms;
+            sv = sv && a.valid;
+            pv = pv && b.valid;
+            same = same && a.valid && b.valid && a.board.equals(b.board);
+        }
+
+        double avgSeq = s / RUNS;
+        double avgPar = p / RUNS;
+        boolean both = sv && pv;
+
+        return new Object[]{
+                file.getFileName(),
+                String.format("%.4f", avgSeq),
+                String.format("%.4f", avgPar),
+                both ? speedup(avgSeq, avgPar) : "N/A",
+                sv,
+                pv,
+                both ? String.valueOf(same) : "N/A",
+                both ? faster(avgSeq, avgPar) : "N/A"
+        };
+    }
+
+    // 16. Display batch statistics
+    private void batch() {
+        if (busy || editing) return;
+
+        if (files.isEmpty()) {
+            status.setText("No puzzle files found.");
             return;
         }
 
-        // Check if both solutions are identical
-        boolean sameSolution = seqSolution.equals(parSolution);
+        setBusy(true);
+        status.setText("Running batch statistics...");
 
-        sameSolutionLabel.setText(
-                "Same Solution: " + sameSolution);
+        new SwingWorker<DefaultTableModel, Void>() {
+            @Override
+            protected DefaultTableModel doInBackground() throws Exception {
+                String[] columns = {
+                        "Puzzle", "Seq avg ms", "Par avg ms", "Speedup",
+                        "Seq valid", "Par valid", "Same solution", "Faster"
+                };
 
-        // Calculate speedup
-        if (parTime > 0) {
+                DefaultTableModel model = new DefaultTableModel(columns, 0) {
+                    @Override
+                    public boolean isCellEditable(int r, int c) {
+                        return false;
+                    }
+                };
 
-            double speedup = seqTime / parTime;
+                for (Path file : files)
+                    model.addRow(testPuzzle(file));
 
-            speedupLabel.setText(
-                    String.format("%.4fx", speedup));
+                return model;
+            }
 
-        } else {
+            @Override
+            protected void done() {
+                try {
+                    JTable table = new JTable(get());
+                    JScrollPane scroll = new JScrollPane(table);
+                    scroll.setPreferredSize(new Dimension(900, 180));
 
-            speedupLabel.setText("-- x");
-        }
+                    JOptionPane.showMessageDialog(
+                            SudokuGUI.this, scroll,
+                            "Batch statistics - 10 runs per solver",
+                            JOptionPane.PLAIN_MESSAGE);
 
-        // Determine the faster solver
-        if (seqTime < parTime) {
-
-            fasterSolverLabel.setText(
-                    "Faster Solver: Sequential");
-
-        } else if (parTime < seqTime) {
-
-            fasterSolverLabel.setText(
-                    "Faster Solver: Parallel");
-
-        } else {
-
-            fasterSolverLabel.setText(
-                    "Faster Solver: Equal");
-        }
-
-        if (sameSolution) {
-
-            statusLabel.setText(
-                    "Both solvers completed successfully.");
-
-        } else {
-
-            statusLabel.setText(
-                    "Both solvers found different valid solutions.");
-        }
+                    status.setText("Batch completed.");
+                } catch (Exception ex) {
+                    status.setText("Batch failed.");
+                    error(ex);
+                } finally {
+                    setBusy(false);
+                }
+            }
+        }.execute();
     }
 
-    // Reset all results
-    private void clearResults() {
-
-        seqTime = -1;
-        parTime = -1;
-
-        seqSolution = null;
-        parSolution = null;
-
-        seqTimeLabel.setText("-- ms");
-        parTimeLabel.setText("-- ms");
-        speedupLabel.setText("-- x");
-
-        seqValidLabel.setText("Valid: --");
-        parValidLabel.setText("Valid: --");
-
-        seqValidLabel.setForeground(burgundy);
-        parValidLabel.setForeground(burgundy);
-
-        sameSolutionLabel.setText("Same Solution: --");
-        fasterSolverLabel.setText("Faster Solver: --");
+    // 17. Error message
+    private void error(Exception ex) {
+        JOptionPane.showMessageDialog(
+                this, ex.toString(), "Error", JOptionPane.ERROR_MESSAGE);
     }
 
-    // Restore the original puzzle
-    private void resetPuzzle() {
-
-        if (originalBoard != null) {
-
-            displayBoard(originalBoard);
-
-            clearResults();
-
-            statusLabel.setText("Board reset.");
-        }
-    }
-
-    // Start the GUI
+    // 18. Main method
     public static void main(String[] args) {
-
-        SwingUtilities.invokeLater(() -> new SudokuGUI());
+        SwingUtilities.invokeLater(SudokuGUI::new);
     }
 }
