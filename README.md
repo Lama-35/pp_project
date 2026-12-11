@@ -42,6 +42,7 @@ src/
 | ParallelSudokuSolver | Uses Fork/Join task splitting to explore solutions in parallel. |
 | SudokuIO | Handles puzzle input and output. |
 | SudokuExperiment | Runs experiments and compares execution times. |
+| SudokuGUI | Provides the graphical user interface for solving Sudoku puzzles. |
 
 
 ## Sequential Algorithm
