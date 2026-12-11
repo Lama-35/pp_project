@@ -140,12 +140,21 @@ These results demonstrate that parallel processing does not always guarantee fas
    ```bash
    javac -d out src/SudokuBoard.java src/SudokuSolver.java src/SequentialSudokuSolver.java src/ParallelSudokuSolver.java src/SudokuIO.java src/SudokuExperiment.java src/SudokuGUI.java
    ```
+## Prerequisites
 
+- Java Development Kit (JDK 8 or later; tested with JDK 21).
+- Java and javac configured in the system PATH.
+- No external libraries or dependencies are required.
+- A graphical desktop environment is required for the Swing GUI.
+- Run all commands from the project root directory.
+  
 4. Run the application:
 
    ```bash
    java -cp out SudokuGUI
    ```
+   ## how to execute SudokuExperiment
+   java -cp out SudokuExperiment
 ## Project Objectives
 
 - Implement a correct sequential Sudoku solver.
