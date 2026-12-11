@@ -133,11 +133,18 @@ These results demonstrate that parallel processing does not always guarantee fas
 ## How to Run
 
 1. Clone or download the project.
-2. Open it in a Java IDE such as IntelliJ IDEA or Eclipse.
-3. Make sure all source files are in the correct package.
-4. Run `Main.java`.
-5. Provide a Sudoku puzzle and execute the selected solver.
+2. Open a terminal in the project directory.
+3. Compile the source files:
 
+   ```bash
+   javac -d out src/SudokuBoard.java src/SudokuSolver.java src/SequentialSudokuSolver.java src/ParallelSudokuSolver.java src/SudokuIO.java src/SudokuExperiment.java src/SudokuGUI.java
+   ```
+
+4. Run the application:
+
+   ```bash
+   java -cp out SudokuGUI
+   ```
 ## Project Objectives
 
 - Implement a correct sequential Sudoku solver.
