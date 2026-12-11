@@ -88,9 +88,19 @@ public interface SudokuSolver {
 
 ## Testing
 
+Both Sequential and Parallel Sudoku solvers were tested using five puzzles with different difficulty levels (Easy, Medium, and Hard).
 
+The following aspects were checked:
+- **Functional Correctness:** Verify that both solvers produce valid Sudoku solutions.
+- **Solution Validation:** Ensure that all rows, columns, and 3×3 subgrids follow Sudoku rules.
+- **Performance Testing:** Measure and compare the average execution time of both solvers.
+- **Result Comparison:** Calculate the speedup using:
 
-### Experimental Results
+  `Speedup = Sequential Time / Parallel Time`
+
+All five puzzles were solved successfully by both implementations, and all generated solutions passed correctness validation.
+
+## Experimental Results
 
 The following table presents the average execution times of the Sequential and Parallel Sudoku solvers across five puzzles with different difficulty levels.
 
