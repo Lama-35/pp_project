@@ -42,6 +42,7 @@ src/
 | ParallelSudokuSolver | Uses Fork/Join task splitting to explore solutions in parallel. |
 | SudokuIO | Handles puzzle input and output. |
 | SudokuExperiment | Runs experiments and compares execution times. |
+| SudokuGUI | Provides the graphical user interface for solving Sudoku puzzles. |
 
 
 ## Sequential Algorithm
@@ -88,25 +89,39 @@ public interface SudokuSolver {
 
 ## Testing
 
+Both Sequential and Parallel Sudoku solvers were tested using five puzzles with different difficulty levels (Easy, Medium, and Hard).
 
+The following aspects were checked:
+- **Functional Correctness:** Verify that both solvers produce valid Sudoku solutions.
+- **Solution Validation:** Ensure that all rows, columns, and 3×3 subgrids follow Sudoku rules.
+- **Performance Testing:** Measure and compare the average execution time of both solvers.
+- **Result Comparison:** Calculate the speedup using:
 
-## Performance Evaluation
+  `Speedup = Sequential Time / Parallel Time`
 
-The project aims to compare sequential and parallel execution using 3–5 Sudoku puzzles with different difficulty levels:
+All five puzzles were solved successfully by both implementations, and all generated solutions passed correctness validation.
 
-- Easy
-- Medium
-- Hard
+## Experimental Results
 
-Execution time will be measured for both approaches.
+The following table presents the average execution times of the Sequential and Parallel Sudoku solvers across five puzzles with different difficulty levels.
 
-| Puzzle | Difficulty | Sequential Time | Parallel Time |
-|---|---|---|---|
-| Puzzle 1 | Easy | To be measured | To be measured |
-| Puzzle 2 | Medium | To be measured | To be measured |
-| Puzzle 3 | Hard | To be measured | To be measured |
+| Puzzle | Difficulty | Sequential Avg. (ms) | Parallel Avg. (ms) | Speedup | Both Valid? |
+|:---:|:---:|---:|---:|---:|:---:|
+| Puzzle 1 | Easy | 3.7242 | 10.8276 | 0.3440x | True |
+| Puzzle 2 | Easy | 0.2951 | 3.7186 | 0.0794x | True |
+| Puzzle 3 | Medium | 1.0130 | 3.2132 | 0.3153x | True |
+| Puzzle 4 | Hard | 10.6396 | 19.9518 | 0.5333x | True |
+| Puzzle 5 | Hard | 97.3300 | 47.1394 | 2.0647x | True |
 
-The results will be used to analyze the performance benefits and overhead of parallel execution.
+### Performance Results Analysis
+
+The results show that the Sequential solver outperformed the Parallel solver on the first four puzzles due to parallelization overhead, including task creation, scheduling, and synchronization.
+
+However, the Parallel solver achieved a speedup of 2.0647x on Puzzle 5, demonstrating the potential performance benefits of parallel processing for more computationally demanding puzzles.
+
+Both implementations successfully solved all five puzzles, and all generated solutions passed the correctness validation.
+
+These results demonstrate that parallel processing does not always guarantee faster execution, as performance depends on puzzle complexity and parallelization overhead.
 
 ## Technologies Used
 
@@ -119,11 +134,27 @@ The results will be used to analyze the performance benefits and overhead of par
 ## How to Run
 
 1. Clone or download the project.
-2. Open it in a Java IDE such as IntelliJ IDEA or Eclipse.
-3. Make sure all source files are in the correct package.
-4. Run `Main.java`.
-5. Provide a Sudoku puzzle and execute the selected solver.
+2. Open a terminal in the project directory.
+3. Compile the source files:
 
+   ```bash
+   javac -d out src/SudokuBoard.java src/SudokuSolver.java src/SequentialSudokuSolver.java src/ParallelSudokuSolver.java src/SudokuIO.java src/SudokuExperiment.java src/SudokuGUI.java
+   ```
+## Prerequisites
+
+- Java Development Kit (JDK 8 or later; tested with JDK 21).
+- Java and javac configured in the system PATH.
+- No external libraries or dependencies are required.
+- A graphical desktop environment is required for the Swing GUI.
+- Run all commands from the project root directory.
+  
+4. Run the application:
+
+   ```bash
+   java -cp out SudokuGUI
+   ```
+   ## how to execute SudokuExperiment
+   java -cp out SudokuExperiment
 ## Project Objectives
 
 - Implement a correct sequential Sudoku solver.
