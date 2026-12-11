@@ -90,23 +90,27 @@ public interface SudokuSolver {
 
 
 
-## Performance Evaluation
+### Experimental Results
 
-The project aims to compare sequential and parallel execution using 3–5 Sudoku puzzles with different difficulty levels:
+The following table presents the average execution times of the Sequential and Parallel Sudoku solvers across five puzzles with different difficulty levels.
 
-- Easy
-- Medium
-- Hard
+| Puzzle | Difficulty | Sequential Avg. (ms) | Parallel Avg. (ms) | Speedup | Both Valid? |
+|:---:|:---:|---:|---:|---:|:---:|
+| Puzzle 1 | Easy | 3.7242 | 10.8276 | 0.3440x | True |
+| Puzzle 2 | Easy | 0.2951 | 3.7186 | 0.0794x | True |
+| Puzzle 3 | Medium | 1.0130 | 3.2132 | 0.3153x | True |
+| Puzzle 4 | Hard | 10.6396 | 19.9518 | 0.5333x | True |
+| Puzzle 5 | Hard | 97.3300 | 47.1394 | 2.0647x | True |
 
-Execution time will be measured for both approaches.
+### Performance Results Analysis
 
-| Puzzle | Difficulty | Sequential Time | Parallel Time |
-|---|---|---|---|
-| Puzzle 1 | Easy | To be measured | To be measured |
-| Puzzle 2 | Medium | To be measured | To be measured |
-| Puzzle 3 | Hard | To be measured | To be measured |
+The results show that the Sequential solver outperformed the Parallel solver on the first four puzzles due to parallelization overhead, including task creation, scheduling, and synchronization.
 
-The results will be used to analyze the performance benefits and overhead of parallel execution.
+However, the Parallel solver achieved a speedup of 2.0647x on Puzzle 5, demonstrating the potential performance benefits of parallel processing for more computationally demanding puzzles.
+
+Both implementations successfully solved all five puzzles, and all generated solutions passed the correctness validation.
+
+These results demonstrate that parallel processing does not always guarantee faster execution, as performance depends on puzzle complexity and parallelization overhead.
 
 ## Technologies Used
 
